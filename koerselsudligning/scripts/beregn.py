@@ -286,6 +286,20 @@ KAMPNR_RE = re.compile(r"Kampnr\.?\s*(\d{3,9})", re.I)
 POSTNR_RE = re.compile(r"^(\d{4})\s+(\S.*)$")
 # Spillede kampe har resultatet i titlen: "Ikast KFUM.2 - ASV Aarhus.2 3 - 1"
 RESULTAT_RE = re.compile(r"\s+\d{1,2}\s*-\s*\d{1,2}(\s*\(.*\))?\s*$")
+# VD skriver kampens status foran holdnavnet: "(Udsat) Aarhus 1900 - Ikast KFUM.2". Holdet er det
+# samme, og en udsat kamp skal stadig spilles. En aflyst kamp spilles ikke og tæller ikke med.
+STATUS_RE = re.compile(r"^\(\s*([^()]{1,25}?)\s*\)\s*(?=\S)")
+AFLYST_RE = re.compile(r"aflys|annul", re.I)
+
+
+def rens_holdnavn(navn):
+    """"(Udsat) Aarhus 1900" → ("Aarhus 1900", "udsat"). "(T)" bagerst (talenthold) bliver stående."""
+    status = None
+    m = STATUS_RE.match(navn)
+    while m:
+        status, navn = m.group(1).strip().lower(), navn[m.end():]
+        m = STATUS_RE.match(navn)
+    return navn.strip(), status
 
 
 def parse_kamp(ev):
@@ -298,7 +312,11 @@ def parse_kamp(ev):
         summ = raa
     if " - " not in summ:
         return None
-    hjemme, ude = [x.strip() for x in summ.split(" - ", 1)]
+    hjemme, status_h = rens_holdnavn(summ.split(" - ", 1)[0])
+    ude, status_u = rens_holdnavn(summ.split(" - ", 1)[1])
+    status = status_h or status_u
+    if status and AFLYST_RE.search(status):
+        return None
     linjer = [re.sub(r"\s+", " ", l).strip() for l in (ev.get("DESCRIPTION") or "").split("\n")]
     sted = (ev.get("LOCATION") or "").strip()
     gade = postnr = by = ""
@@ -317,7 +335,8 @@ def parse_kamp(ev):
     m = KAMPNR_RE.search(ev.get("DESCRIPTION") or "")
     k = {"kampnr": m.group(1) if m else (ev.get("UID") or ""), "hjemme": hjemme,
          "ude": ude, "sted": sted, "gade": gade, "postnr": postnr, "by": by,
-         "start": ev.get("DTSTART"), "linje1": next((l for l in linjer if l), "")}
+         "start": ev.get("DTSTART"), "linje1": next((l for l in linjer if l), ""),
+         **({"status": status} if status else {})}
     k["key"] = sted_noegle(k)
     return k
 
@@ -383,6 +402,9 @@ def kampe_i_pulje(pulje_id, cache):
         k = saml_sted(k, k["hjemme"], k["start"])
         set_.add(k["kampnr"])
         kampe.append(k)
+    # Har en udsat kamp fået en ny kamp i programmet (samme hjemme- og udehold), tæller den nye
+    nye = {(k["hjemme"], k["ude"]) for k in kampe if not k.get("status")}
+    kampe = [k for k in kampe if not (k.get("status") and (k["hjemme"], k["ude"]) in nye)]
     if not kampe:
         raise IngenKampe(f"puljens kalender er tom (pulje {pulje_id})")
     return kampe

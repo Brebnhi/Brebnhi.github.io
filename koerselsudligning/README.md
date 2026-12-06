@@ -22,6 +22,11 @@ division, for hver runde i pokalturneringen og for slutspillet i Volleyligaen.
      turen krydser Storebælt). Liga og 1. division: 3 biler, 2. division: 2.
    - udligning = holdets samlede udgift − gennemsnittet for rækken og kønnet
      (Øst, Vest, Syd og Nord regnes sammen).
+   - kampe uden dato er ikke i kalenderen og tæller med, når de får dato. Trækker et
+     hold sig, og VD fjerner det fra puljen, er det ude af snittet ved næste kørsel.
+   - VD skriver nogle gange kampens status foran holdnavnet, fx "(Udsat) Aarhus 1900".
+     Det er samme hold, og kampen tæller med (har den fået en ny kamp med ny dato,
+     tæller kun den). "(Aflyst)" tæller ikke.
 
    **Pokal** (pokalreglementets § 20) — hver runde for sig:
    - kvinder og herrer hver for sig; Øst og Vest i samme runde regnes sammen.
@@ -117,5 +122,5 @@ Glemmer du det, bruges sidste års tal, og siden viser en advarsel.
     python koerselsudligning/test/test_beregn.py
 
 kører hele kæden uden netværk på rigtige puljer, adresser og afstande — plus
-pokalrunder (med omkamp og med en pulje uden datoer), et slutspil, talentkampe og
-kampe med resultat i titlen.
+pokalrunder (med omkamp og med en pulje uden datoer), et slutspil, talentkampe,
+kampe med resultat i titlen og kampe med "(Udsat)"/"(Aflyst)" foran holdnavnet.

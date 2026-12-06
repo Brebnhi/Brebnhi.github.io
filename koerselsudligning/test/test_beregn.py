@@ -88,6 +88,9 @@ SLUTSPIL = {
         ("Holte IF", "Hvidovre VK", "2027-04-20")]}}},
 }
 VIS_SLUTSPIL = {"ja": False}
+# VD skriver kampens status foran hjemmeholdet, fx "(Udsat) Aarhus 1900 - Ikast KFUM.2" (trin 12)
+STATUS = {}       # (hjemme, ude) → "(Udsat) " osv.
+EKSTRA = {}       # pulje-id → [(hjemme som i kampprogrammet, ude, dato)]
 
 
 def hjem_for(hold):
@@ -267,7 +270,12 @@ def ics(pid):
                     continue
                 nr += 1
                 dato = start + timedelta(days=7 * ((i + j + (i > j) * 9) % 18))
-                ev.append(ics_event(nr, r["navn"], p["navn"], h, u, p["hold"][h], dato))
+                ev.append(ics_event(nr, r["navn"], p["navn"], STATUS.get((h, u), "") + h, u,
+                                    p["hold"][h], dato))
+        for h, u, d in EKSTRA.get(int(pid), []):
+            nr += 1
+            ev.append(ics_event(nr, r["navn"], p["navn"], h, u, p["hold"][re.sub(r"^\(.*?\)\s*", "", h)],
+                                datetime.fromisoformat(d).replace(hour=18, tzinfo=timezone.utc)))
     return ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:VD\r\n" + "\r\n".join(ev)
             + "\r\nEND:VCALENDAR\r\n")
 
@@ -691,6 +699,29 @@ def main():
          "kampen er ikke med, og rækken er som før")
     p4303["kampe"].pop()
     del p4303["hold"]["Ukendt VK (T)"]
+
+    print("12) Status foran holdnavnet: (Udsat) er samme hold, (Aflyst) tæller ikke, ny dato tæller én gang")
+    # Som "(Udsat) Aarhus 1900 - Ikast KFUM.2" i 1. division herrer vest 26/27: før blev den udsatte
+    # kamp regnet som et ekstra hold uden udgifter, så rækkens snit faldt
+    STATUS[("Bedsted KFUM", "Ikast KFUM.2")] = "(Udsat) "
+    STATUS[("Randers VK", "VK Raptus")] = "(Udsat) "               # … og har fået en ny dato
+    EKSTRA[4119] = [("Randers VK", "VK Raptus", "2027-03-27"),
+                    ("(Aflyst) Kolding VK", "Nordenskov UIF.2", "2027-02-20")]
+    st12 = koer(rod, ud, cache, nu="2026-09-22")
+    r12 = next(r for r in st12["raekker"] if r["raekke"] == "1. Division Herrer")
+    r1 = next(r for r in st["raekker"] if r["raekke"] == "1. Division Herrer")
+    tjek(not any(h["hold"].startswith("(") for r in st12["raekker"] for h in r["hold"]),
+         "intet hold hedder \"(Udsat) …\"")
+    tjek(r12["antal_hold"] == r1["antal_hold"] and r12["antal_kampe"] == r1["antal_kampe"],
+         f"1. division herrer: {r12['antal_hold']} hold og {r12['antal_kampe']} kampe som før")
+    tjek(naer(r12["gennemsnit"], r1["gennemsnit"], 0.01)
+         and naer({h["kode"]: h for h in st12["klubhold"]}["H1"]["udligning"], koder["H1"]["udligning"], 0.01),
+         f"samme snit ({r12['gennemsnit']}) og samme udligning for H1")
+    bed = next(h for h in r12["hold"] if h["hold"] == "Bedsted KFUM")
+    tjek(bed["kampe"] == next(h for h in r1["hold"] if h["hold"] == "Bedsted KFUM")["kampe"],
+         f"Bedsted KFUM har stadig {bed['kampe']} kampe (den udsatte er med)")
+    STATUS.clear()
+    EKSTRA.clear()
 
     shutil.rmtree(tmp)
     print("\nALT OK" if not fejl else f"\n{len(fejl)} FEJL")
