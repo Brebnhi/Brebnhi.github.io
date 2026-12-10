@@ -12,6 +12,11 @@ MELLEMMAND = "https://script.google.com/macros/s/AKfycbwV4aZDlauDsiEw2f6IL084Ej3
 # læser kun og slår alarm, så du selv retter.
 HOLDSPORT_RETTER = True
 
+# Robotten skriver mødetid og mødested på Dame 1's kampe i Holdsport ved hver kørsel og retter
+# dem, når en kamp flyttes. Regler, afgangssteder og Molslinjens sejlplan står i
+# data/moedetid.json. False = robotten regner dem ud og viser dem på tjansesiden, men skriver ikke.
+MOEDETID = True
+
 # Alarm på telefonen med appen ntfy (gratis, ingen konto): installér ntfy, tryk + og abonnér
 # på emnet herunder. Robotten sender en besked, når noget nyt kræver handling, når den selv har
 # rettet noget – og ved hver kørsel, så længe en tjans inden for 3 døgn står forkert eller

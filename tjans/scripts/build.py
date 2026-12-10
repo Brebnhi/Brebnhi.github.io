@@ -221,7 +221,19 @@ def describe(ev):
             "klubkamp": "aalborg volleyball" in norm(f"{hjemme} {ude}"),
             "hjemmekamp": "aalborg volleyball" in norm(hjemme),
             "start": ev.get("DTSTART"), "slut": ev.get("DTEND"),
-            "sted": ev.get("LOCATION", "") or ""}
+            "sted": ev.get("LOCATION", "") or "",
+            # hallens adresse ("Hvidovrevej 446", "2650", "Hvidovre") – til mødetiderne
+            "adresse": adresse_af(lines)}
+
+
+def adresse_af(linjer):
+    """Hallens adresse i Volleyball Danmarks beskrivelse (se moedetid.adresse_af)."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import moedetid
+        return moedetid.adresse_af(linjer)
+    except Exception:                              # noqa: BLE001 — så bare uden adresse
+        return {}
 
 
 def load_feeds():
@@ -586,6 +598,8 @@ def main():
         f["seq"] = evs[n]["seq"] = sekvens((foer or {}).get(n), f["aftryk"], nu)
     hs["spejl"], hs["bundet"] = spejl, bundet
     hs, hist = holdsport_historik(hs, forventede, foer, nu)
+    # Mødetid og mødested på Dame 1's kampe i Holdsport (scripts/moedetid.py)
+    moede, hist["_moedetid"] = moedetider(kampe, hs, foer, nu)
     hist["_bundet"], hist["_skrevet"] = bundet, skrevet
     hist["_egne"] = {nr: {k: e.get(k) for k in ("tjans", "aktivitet", "lead", "lead_kamp", "antal",
                                                  "kampstart", "hs_start", "hs_navn", "kamp")}
@@ -655,6 +669,7 @@ def main():
         "egen_kamp": egne,                       # tjanser på dage hvor holdet selv spiller
         "mellemmand": mm,                        # Ignorér-knappen (tom = ingen knap)
         "ignoreret_fejl": ign_fejl,
+        "moedetid": moede,                       # mødetider på Dame 1's kampe i Holdsport
         "konflikter": [e for e in egne if e["status"] == "konflikt" and not e["ignoreret"]],
     }
     status["alarm"], hist["_alarm"] = alarm(status, foer, nu)
@@ -987,6 +1002,26 @@ def holdsport_ret(forventede, evs, foer, nu):
     return hs, bundet, skrevet
 
 
+def moedetider(kampe, hs, foer, nu):
+    """Mødetid og mødested på Dame 1's kampe i Holdsport (scripts/moedetid.py). En fejl her må
+    aldrig stoppe kalenderne. Returnerer (til status.json, til historikken)."""
+    gl = (foer or {}).get("_moedetid")
+    gl = gl if isinstance(gl, dict) else {}
+    slaaet_til = bool(indstilling("MOEDETID", True))
+    # Kan sidste kørsels historik ikke læses, ved robotten ikke, hvad den selv har skrevet –
+    # så skriver den ikke denne gang (den kunne ellers skrive oven i en mødetid, du har rettet)
+    hvorfor = ("MOEDETID er slået fra i indstillinger.py" if not slaaet_til else
+               "sidste kørsels historik kunne ikke læses" if foer is None else "")
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import moedetid
+        return moedetid.koer(kampe, hs, gl, nu, tilladt=not hvorfor, ikke_skrevet=hvorfor)
+    except Exception as exc:                       # noqa: BLE001
+        print(f"ADVARSEL: mødetiderne kunne ikke regnes ud ({exc})", file=sys.stderr)
+        return ({"kampe": [], "skrevet": [], "egne": 0,
+                 "fejl": [{"fejl": f"mødetiderne kunne ikke regnes ud: {exc}"}]}, gl)
+
+
 def _rettet_i(hs, rettet):
     """Kunne Holdsport ikke læses igen efter rettelserne, bruges Holdsports svar på dem."""
     til = {str(r["aktivitet"]): r["til"] for r in rettet["flyttet"]}
@@ -1247,6 +1282,27 @@ def alarm(status, foer, nu):
             f"{kort(g['nu_start'])} – tjek de tilmeldte", tid(g["nu_start"], "%Y-%m-%d %H:%M"))
     if "Google-arket kunne ikke læses" in (status.get("tjanskilde") or ""):
         p["ark"] = ("Google-arket med tjanselisten kunne ikke læses", None)
+    # Mødetiderne på Dame 1's kampe (moedetid.py)
+    mt = status.get("moedetid") or {}
+    for k in mt.get("kampe") or []:
+        hvad = f"Dame 1 {kort(k['start'])} ({k['kamp']})"
+        if k.get("fejl"):
+            p[f"moede-{k['kampnr']}"] = (f"{hvad}: ingen mødetid – {k['fejl']}",
+                                         tid(k["start"], "%Y-%m-%d %H:%M"))
+        elif k.get("holdsport") == "fejl":
+            p[f"moede-skriv-{k['kampnr']}"] = (
+                f"{hvad}: robotten kunne ikke skrive mødetiden i Holdsport – "
+                f"{k.get('holdsport_fejl', '')}", tid(k["start"], "%Y-%m-%d %H:%M"))
+        elif k.get("holdsport") == "mangler":
+            p[f"moede-mangler-{k['kampnr']}"] = (
+                f"{hvad} står ikke i Dame 1's kalender i Holdsport – så kan mødetiden ikke "
+                "skrives", tid(k["start"], "%Y-%m-%d %H:%M"))
+        if k.get("advarsel"):
+            # til orientering én gang (ingen tid: så bliver det ikke til en akut alarm)
+            p[f"moede-adv-{k['kampnr']}-{k.get('faerge')}"] = (f"{hvad}: {k['advarsel']}", None)
+    for e in mt.get("fejl") or []:
+        if not e.get("kampnr"):
+            p["moede-holdsport"] = (f"Mødetiderne til Dame 1: {e['fejl']}", None)
 
     # Det, robotten selv har rettet i denne kørsel – til orientering
     gjort = [f"Flyttet: {r['tjans']}'s tjans {kort(r['start'])} ({r['kamp']}) – stod "
@@ -1276,6 +1332,9 @@ def alarm(status, foer, nu):
     for navn, hold in sorted(pr_type.items()):
         gjort.append(f"Aktivitetstypen \"{navn}\" sat på {len(hold)} "
                      f"tjans{'er' if len(hold) > 1 else ''} ({', '.join(sorted(set(hold)))})")
+    for r in mt.get("skrevet") or []:
+        gjort.append(f"Mødetid {'rettet' if r.get('rettet') else 'sat'}: Dame 1 {kort(r['start'])} "
+                     f"({r['kamp']}) – kl. {r['moedetid'].replace(':', '.')}, {r['moedested']}")
 
     nu_dk = nu.astimezone(DK)
     akutte = [k for k, (_, t) in p.items() if t and nu_dk - timedelta(hours=3) <= t <= nu_dk + AKUT]
@@ -1293,7 +1352,9 @@ def alarm(status, foer, nu):
         linjer.append(f"… og {andre} andre ting, du allerede har fået besked om")
     if gjort:
         linjer += (["Robotten har rettet i Holdsport:"] if linjer else []) + gjort
-    if akutte:
+    if akutte and all(k.startswith("moede") for k in akutte):
+        titel = "AKUT: mødetid til Dame 1's kamp inden for 3 døgn mangler"
+    elif akutte:
         titel = "AKUT: en tjans inden for 3 døgn står forkert" if len(akutte) == 1 else \
                 f"AKUT: {len(akutte)} tjanser inden for 3 døgn står forkert"
     elif nye:

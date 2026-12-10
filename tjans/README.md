@@ -68,6 +68,33 @@ på efter 3 gange på 3 døgn og slår alarm. Bagefter læser den Holdsport igen
 Slå det fra med `HOLDSPORT_RETTER = False` i `scripts/indstillinger.py` — så læser robotten
 kun og slår alarm.
 
+## Mødetid på Dame 1's kampe
+
+Ved hver kørsel skriver robotten **Mødetid** og **Mødested** på Dame 1's kampe i Holdsport
+(`scripts/moedetid.py`) — de kampe, holdet selv har importeret fra Volleyball Danmark:
+
+- **Hjemmekampe:** ved hallen 1½ time før kampstart.
+- **Udekampe i Jylland og på Fyn:** afgang fra Aalborg Katedralskole, så I er ved hallen
+  1½ time før.
+- **Udekampe på Sjælland:** afgang fra Hjulmagervej 30 til den seneste færge Aarhus–Odden,
+  der giver mindst 1 time ved hallen før kampstart. Mødestedet viser færgen, fx
+  "Hjulmagervej 30 · færge 09.30 Aarhus–Odden". Kan ingen færge nå det, tages den første,
+  og du får besked.
+- **Søndag efter en lørdag på Sjælland** (I har overnattet): ved hallen 1½ time før.
+
+Køretiderne kommer fra OpenStreetMap plus 5 minutter pr. strækning; I skal være ved færgen
+20 minutter før afgang (check-in lukker 10 minutter før), og fra færgen lægger til, regnes
+10 minutter, til I kører. Mødetiden rundes ned til hele 5 minutter. Alt det står i
+`data/moedetid.json` sammen med **Molslinjens sejlplan**, der er skrevet af fra
+[molslinjen.dk/fartplan](https://www.molslinjen.dk/fartplan) (perioder med afgange pr.
+ugedag). Står en Sjællandskamp uden for perioderne, skriver robotten det på siden og giver
+besked — så skriv afgangene for perioden i filen.
+
+Robotten skriver kun, når mødetiden skal ændres — fx når kampen flyttes. Har nogen selv
+rettet mødetiden i Holdsport, lader robotten den være og skriver det på tjansesiden.
+Mødetiderne står under *Mødetider – Dame 1* på tjansesiden. Slå skrivningen fra med
+`MOEDETID = False` i `scripts/indstillinger.py`.
+
 ## Tjanser, du selv opretter i Holdsport
 
 Kommer der en ny hjemmekamp (fx i pokalen), som ikke står i tjanselisten, kan du nøjes med at
@@ -295,6 +322,9 @@ sæsons kampprogram ud, opretter robotten et issue med labelen **ny sæson**:
 2. **Holdsport skal ikke røres.** Robotten opretter selv den nye sæsons tjanser i Holdsport
    (de første først, op til 8 pr. kørsel). Importér ikke kalenderne igen — så kan der komme
    dobbelte tjanser.
+3. **Molslinjens sejlplan** i `data/moedetid.json` (til Dame 1's mødetider på Sjælland):
+   skriv den nye sæsons afgange Aarhus–Odden ind fra molslinjen.dk/fartplan. Robotten
+   siger til, hvis en Sjællandskamp ligger uden for sejlplanen.
 
 Issuet lukker sig selv, når tjanselisten er fra den nye sæson.
 

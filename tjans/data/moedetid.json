@@ -1,0 +1,47 @@
+{
+  "_om": "Mødetid på Dame 1's kampe i Holdsport. Robotten skriver felterne Mødetid og Mødested på holdets kampe ved hver kørsel (scripts/moedetid.py). Tider er i minutter.",
+  "_regler": "Hjemme: ved hallen 1½ time før. Ude i Jylland og på Fyn: afgang fra Katedralskolen, så I er ved hallen 1½ time før. Ude på Sjælland: afgang fra Hjulmagervej 30 til den seneste færge Aarhus–Odden, der giver mindst 1 time ved hallen. Søndag efter en lørdag på Sjælland (overnatning): ved hallen 1½ time før.",
+  "hold": "D1",
+  "ved_hallen_foer": 90,
+  "ved_hallen_foer_faerge": 60,
+  "koeretid_ekstra": 5,
+  "afrund": 5,
+  "afgang_ude": {"navn": "Aalborg Katedralskole", "lat": 57.0482004, "lon": 9.9102053},
+  "afgang_sjaelland": {"navn": "Hjulmagervej 30", "lat": 57.0398240, "lon": 9.9253940},
+  "_steder": "Her kan en hal få faste koordinater, hvis OpenStreetMap finder den forkert: \"Hallens navn\": {\"lat\": 55.0, \"lon\": 12.0}",
+  "steder": {},
+  "faerge": {
+    "_om": "Molslinjen Aarhus–Odden. Sejlplanen er skrevet af fra molslinjen.dk/fartplan. Står en Sjællandskamp uden for perioderne, siger robotten til – så skriv afgangene for perioden her. En enkelt dag kan skrives under \"datoer\", fx \"2027-03-27\": [\"06:30\", \"07:30\"].",
+    "fra": {"navn": "Molslinjen, Færgevej 7A, Aarhus", "lat": 56.1507850, "lon": 10.2528030},
+    "til": {"navn": "Odden Færgehavn", "lat": 55.9764419, "lon": 11.3011229},
+    "overfart": 90,
+    "ved_havnen_foer": 20,
+    "fra_borde": 10,
+    "datoer": {},
+    "sejlplan": [
+      {
+        "fra": "2026-12-01",
+        "til": "2027-03-14",
+        "kilde": "molslinjen.dk/fartplan, skrevet af 10-12-2026",
+        "afgange": {
+          "man": ["05:15", "06:30", "07:30", "09:00", "11:30", "13:00", "14:15", "15:30", "17:00", "18:30"],
+          "tir": ["05:15", "06:30", "07:30", "09:00", "11:30", "13:00", "14:15", "15:30", "17:00", "18:30"],
+          "ons": ["05:15", "06:30", "07:30", "09:00", "10:15", "11:30", "13:00", "14:15", "15:30", "17:00", "18:30"],
+          "tor": ["05:15", "06:30", "07:30", "09:00", "10:15", "11:30", "13:00", "14:15", "15:30", "17:00", "18:30"],
+          "fre": ["06:30", "07:30", "09:00", "10:30", "11:30", "13:00", "14:30", "15:30", "17:00", "18:30"],
+          "lør": ["07:30", "08:30", "09:30", "11:30", "12:30", "13:30", "15:30", "17:30"],
+          "søn": ["08:30", "09:30", "11:00", "12:30", "13:30", "15:00", "16:30", "17:30", "19:00"]
+        }
+      },
+      {
+        "fra": "2027-03-15",
+        "til": "2027-04-11",
+        "kilde": "molslinjen.dk/fartplan, skrevet af 10-12-2026 (kun weekender)",
+        "afgange": {
+          "lør": ["06:30", "07:30", "08:30", "10:30", "12:30", "14:30", "15:30", "16:30", "18:30"],
+          "søn": ["07:30", "08:30", "09:30", "11:30", "13:30", "15:30", "16:30", "17:30", "19:30"]
+        }
+      }
+    ]
+  }
+}

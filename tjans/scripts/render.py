@@ -60,6 +60,70 @@ text-decoration:underline}
 """
 
 
+UGEDAG = ("man", "tir", "ons", "tor", "fre", "lør", "søn")
+MOEDE_STATUS = {          # Holdsport-kolonnen i mødetids-tabellen: (tekst, css-klasse)
+    "ok": ("står i Holdsport", "st-ok"), "sat": ("skrevet nu", "st-ok"),
+    "rettet": ("rettet nu", "st-ok"), "egen": ("rettet i hånden – robotten lader den være", "st-taet"),
+    "gensat": ("var væk i Holdsport – skrevet igen", "st-taet"),
+    "mangler": ("kampen står ikke i Holdsport", "st-konflikt"), "fejl": ("kunne ikke skrives", "st-konflikt"),
+    "slået fra": ("skrives ikke", "muted"), "næste kørsel": ("skrives ved næste kørsel", "muted"),
+    "ikke tjekket": ("ikke tjekket", "muted")}
+
+
+def _dag(s):
+    """'2027-02-27 11:30' -> 'lør 27/2'."""
+    try:
+        from datetime import datetime
+        d = datetime.strptime(s[:10], "%Y-%m-%d")
+        return f"{UGEDAG[d.weekday()]} {d.day}/{d.month}"
+    except (TypeError, ValueError):
+        return s or ""
+
+
+def moede_html(mt, tabel):
+    """Afsnittet med mødetiderne på Dame 1's kampe (moedetid.py)."""
+    kampe = mt.get("kampe") or []
+    if not kampe and not mt.get("fejl"):
+        return ""
+    rows = []
+    for k in kampe:
+        tekst, klasse = MOEDE_STATUS.get(k.get("holdsport") or "", (k.get("holdsport") or "", "muted"))
+        hs = f"<span class='{klasse}'>{E(tekst)}</span>"
+        if k.get("holdsport") == "egen":
+            hs += (f"<br><span class='muted'>står {E(k.get('hs_moedetid') or '–')}"
+                   f"{', ' + E(k['hs_moedested']) if k.get('hs_moedested') else ''}</span>")
+        if k.get("holdsport_fejl"):
+            hs += f"<br><span class='muted'>{E(k['holdsport_fejl'])}</span>"
+        if k.get("fejl"):
+            moede = "<span class='st-konflikt'>–</span>"
+            sted = f"<span class='st-konflikt'>{E(k['fejl'])}</span>"
+        else:
+            moede = f"<b>{E(k['moedetid'].replace(':', '.'))}</b>"
+            sted = E(k["moedested"])
+            if k.get("ved_hallen") and k.get("type") in ("ude", "færge"):
+                sted += (f"<br><span class='muted'>ved hallen ca. {E(k['ved_hallen'].replace(':', '.'))}"
+                         f" ({E(k.get('foer_kamp'))} min før)</span>")
+            if k.get("advarsel"):
+                sted += f"<br><span class='st-taet'>{E(k['advarsel'])}</span>"
+        rows.append(f"<tr><td>{E(_dag(k['start']))}</td><td>{E(k['kamp'])}</td>"
+                    f"<td>{E(k['start'][11:16].replace(':', '.'))}</td><td>{moede}</td>"
+                    f"<td>{sted}</td><td>{hs}</td></tr>")
+    fejl = "".join(f"<div class='banner bad'><strong>Mødetiderne</strong>{E(e['fejl'])}</div>"
+                   for e in mt.get("fejl") or [] if not e.get("kampnr"))
+    slaaet_fra = (f"<p class='muted'>Robotten skriver ikke i Holdsport i denne kørsel: "
+                  f"{E(mt['ikke_skrevet'])}.</p>" if mt.get("ikke_skrevet") else "")
+    return ("<h2 id='moedetid'>Mødetider – Dame 1</h2>"
+            "<p class='sub'>Robotten skriver mødetid og mødested på Dame 1's kampe i Holdsport. "
+            "Hjemme: ved hallen 1½ time før. Ude i Jylland og på Fyn: afgang fra Katedralskolen, så "
+            "I er ved hallen 1½ time før. Sjælland: afgang fra Hjulmagervej 30 til den seneste "
+            "færge Aarhus–Odden, der giver mindst 1 time ved hallen. Søndag efter en lørdag på "
+            "Sjælland: ved hallen 1½ time før. Har nogen rettet en mødetid i Holdsport, lader "
+            "robotten den være. Regler og sejlplan: <code>tjans/data/moedetid.json</code>.</p>"
+            + fejl + slaaet_fra
+            + tabel(rows, ["Dato", "Kamp", "Kampstart", "Mødetid", "Mødested", "Holdsport"],
+                    "Ingen kommende kampe."))
+
+
 def render(status, base_url=""):
     huller, forsv, flyt = status["huller"], status["forsvundne"], status["flyttede"]
     hs = status.get("holdsport") or {"aktiveret": False, "mangler": [], "hold": [],
@@ -167,6 +231,7 @@ def render(status, base_url=""):
         "tjans, det ikke har. Robotten sletter aldrig selv noget.</div>"
         + tabel(ef_rows, ["Kampnr.", "I Holdsport", "Aktivitet", "Kamp", "Hvorfor"], "")
     ) if efterladte else ""
+    moede_afsnit = moede_html(status.get("moedetid") or {}, tabel)
     db_rows = [f"<tr><td>{E(d['dato'])}</td><td><span class='tag'>{E(d['hold'])}</span></td>"
                f"<td>{E(d['tjans1'])}<br>{E(d['tjans2'])}</td></tr>" for d in dobbelt]
     dobbelt_afsnit = (
@@ -642,6 +707,8 @@ tjanseliste: {"Google-arket" if tjanskilde == "Google Sheet" else "data/tjanser.
        "Ingen kampe er flyttet. Tjanserne følger med automatisk, hvis det sker.")}
 
 {holdsport_afsnit}
+
+{moede_afsnit}
 
 <h2>Feeds til Holdsport</h2>
 <p class="sub">Importér ét feed pr. hold under Kalender → Mere → Importer kampprogram →

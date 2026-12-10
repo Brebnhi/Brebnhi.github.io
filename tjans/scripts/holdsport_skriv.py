@@ -82,6 +82,10 @@ RET = ("mutation UpdateActivity($input: UpdateActivityInput!) {\n"
        "  UpdateActivity(input: $input) { activity { " + SVAR + " } }\n}")
 OPRET = ("mutation CreateActivity($input: CreateActivityInput!) {\n"
          "  CreateActivity(input: $input) { activity { " + SVAR + " } }\n}")
+# Som RET, men svaret har også mødetid og mødested, så robotten kan se, at de blev gemt
+RET_MOEDE = ("mutation UpdateActivity($input: UpdateActivityInput!) {\n"
+             "  UpdateActivity(input: $input) { activity { " + SVAR
+             + " pickup_time pickup_place } }\n}")
 
 # Indstillinger, Holdsport nulstiller, hvis de ikke sendes med: (felt i svaret, felt i input)
 INDSTILLINGER = (("type", "activity_type"), ("reminder2", "reminder2"),
@@ -161,6 +165,21 @@ def vaegur(iso):
 
 def _dt(s):
     return datetime.strptime(str(s)[:16], "%Y-%m-%d %H:%M")
+
+
+def _klokken(v):
+    """En mødetid som 'TT:MM' – Holdsport kan svare '07:35', '07:35:00' eller et tidsstempel."""
+    s = str(v or "").strip()
+    if "T" in s and len(s) >= 16:
+        try:
+            d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if d.tzinfo is None:
+                d = d.replace(tzinfo=DK)
+            return d.astimezone(DK).strftime("%H:%M")
+        except ValueError:
+            pass
+    m = re.search(r"(\d{1,2})[:.](\d{2})", s)
+    return f"{int(m.group(1)):02d}:{m.group(2)}" if m else s
 
 
 def _tal(v):
@@ -351,6 +370,39 @@ class Klient:
             return None
         gl = aendret["type"][0]
         return gl if gl is not None else ""
+
+    def saet_moede(self, akt_id, hold_id, tid, sted, a=None):
+        """Skriver mødetid ('TT:MM') og mødested på aktiviteten og ændrer intet andet (bruges til
+        Dame 1's kampe, se moedetid.py). a: aktiviteten fra laes, hvis den allerede er læst.
+        Returnerer den gamle (mødetid, mødested)."""
+        a = a or self.laes(akt_id)
+        hold = {str(h.get("id")) for h in a.get("teams") or [] if isinstance(h, dict)}
+        if str(hold_id) not in hold:
+            raise SkriveFejl(f"aktivitet {akt_id} hører ikke til holdet – robotten rører den ikke",
+                             kun_aktiviteten=True)
+        if (a.get("is_repeated_activity") or a.get("is_root_of_repeated_activities")
+                or a.get("has_future_repeated_activities")):
+            raise SkriveFejl(f"aktivitet {akt_id} gentages – robotten rører den ikke",
+                             kun_aktiviteten=True)
+        if a.get("is_payment_activity"):
+            raise SkriveFejl(f"aktivitet {akt_id} er en betalingsaktivitet – robotten rører den ikke",
+                             kun_aktiviteten=True)
+        ind = _input(a)
+        gl = (str(a.get("pickup_time") or "").strip(), str(a.get("pickup_place") or "").strip())
+        ind["pickup_time"] = tid
+        ind["pickup_place"] = sted
+        self.skift_hold(hold_id)
+        ny = (self.gql(RET_MOEDE, {"input": ind}).get("UpdateActivity") or {}).get("activity") or {}
+        if not ny.get("id"):
+            raise SkriveFejl(f"Holdsport gemte ikke mødetiden for aktivitet {akt_id} (svarede intet)",
+                             kun_aktiviteten=True)
+        if "pickup_time" in ny and _klokken(ny.get("pickup_time")) != tid:
+            raise SkriveFejl(f"Holdsport gemte ikke mødetiden for aktivitet {akt_id} "
+                             f"(svarede {ny.get('pickup_time') or 'intet'})", kun_aktiviteten=True)
+        if vaegur((ny.get("starttime") or {}).get("iso8601")) != ind.get("start_time", ""):
+            raise SkriveFejl(f"Holdsport ændrede tidspunktet for aktivitet {akt_id}, da mødetiden "
+                             "blev skrevet – tjek den", kun_aktiviteten=True)
+        return gl
 
     def opret(self, hold_id, felter, skabelon=None):
         """Opretter en aktivitet på holdet. felter: name, start_time, end_time, place, comment,
