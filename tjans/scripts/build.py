@@ -1132,13 +1132,19 @@ def kalender_spejl(hs, forventede, bundet, foer):
         return {n: p["spejl"] for n, p in (foer or {}).items()
                 if n in noegler and isinstance(p, dict) and p.get("spejl") in noegler}
     egen_kalender = {tjans_noegle(f) for f in hs.get("fundne") or [] if f.get("kilde") == "kalender"}
+    start = {tjans_noegle(f): f["start"][:16] for f in forventede}
     ud = {}
     for p in bundet.values():
         ejer = p.get("ejer")
         if ejer not in noegler:
             continue
         for n in p["tjanser"]:
-            if n != ejer and n in noegler and n not in egen_kalender:
+            # Kun mens de to tjanser står på samme tidspunkt: er den ene kamp flyttet, skal dens
+            # kalender-id vise dens egen tid. Ellers trækker Holdsport tjansen tilbage til den
+            # andens tidspunkt ved hver hentning, og robotten flytter den frem igen (H3's tjans
+            # til H2 – VK Raptus.2, flyttet fra 1/11 2026 til 4/2 2027).
+            if n != ejer and n in noegler and n not in egen_kalender \
+                    and start.get(n) == start.get(ejer):
                 ud[n] = ejer
     # en tjans, der selv vises som en anden, kan ikke lægge navn til en tredje
     return {n: e for n, e in ud.items() if e not in ud}
